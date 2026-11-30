@@ -411,8 +411,27 @@ jobs:
             --host-codegen "$HOST_CODEGEN" --game-version Fable2TU1 --jobs "$(nproc)" --rexnet \
             2>&1 | tee "$RUNNER_TEMP/out/steps/native.log"
 
+      # The phone's compiler tools come from the SDK, the CMake files, their own sources and the NDK
+      # (the LLVM pin is in build-phone-tools.py): cached on git's hashes of those, they are built only
+      # when one changes.
+      - name: Phone compiler tools key
+        id: phone-tools-key
+        run: |
+          key=$(git rev-parse HEAD:rexglue-net HEAD:cmake HEAD:CMakeLists.txt HEAD:tools/android/phone-tools \
+            HEAD:tools/android/build-phone-tools.py HEAD:tools/android/android_common.py \
+            HEAD:src/payload/src/libcxx_chrono_shim.h | sha256sum | cut -c1-40)
+          echo "key=phone-tools-${NDK_VERSION}-$key" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the phone compiler tools
+        id: phone-tools-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/out/phone-tools
+          key: ${{ steps.phone-tools-key.outputs.key }}
+
       - name: Phone compiler tools
         id: phone-compiler-tools
+        if: steps.phone-tools-cache.outputs.cache-hit != 'true'
         run: |
           python3 -B tools/android/build-phone-tools.py --ndk "$NDK" --native "$RUNNER_TEMP/out/native" \
             --tools-from "$RUNNER_TEMP/phone-llvm" --out "$RUNNER_TEMP/out/phone-tools" --jobs "$(nproc)" \
