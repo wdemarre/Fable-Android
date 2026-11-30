@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using Refii.Host;
 
 namespace Refii.Game;
 
@@ -44,6 +45,17 @@ public partial class GameVideo
 		_sound.Stream = new AudioStreamGenerator { MixRate = _decoder.AudioRate, BufferLength = SoundBufferSeconds };
 		_sound.Play();
 		_soundPlayback = _sound.GetStreamPlayback() as AudioStreamGeneratorPlayback;
+	}
+
+	/// <summary>
+	/// For a player that starts once the guest is up (the phone's movies after its startup): the
+	/// request the guest still states from before, a startup video another player showed or retired,
+	/// is not played again. A movie it is waiting for now is.
+	/// </summary>
+	public void FollowFromNow()
+	{
+		HostBridge.GetRequestedVideoName(out uint generation);
+		if (HostBridge.MovieState() != HostBridge.MoviePlayback.Wanted) _lastRequest = generation;
 	}
 
 	/// <summary>The hook in <see cref="StartVideo"/>: whether this request of the guest's is a video played ahead.</summary>

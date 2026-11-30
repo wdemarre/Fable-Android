@@ -40,6 +40,12 @@ public partial class AndroidGameHost : Node3D
     private PanelContainer? _statusPanel;
     private AndroidStartup? _startup;
 
+    /// <summary>The guest's movies once the startup is over: cutscenes and the menus' own (KeepPlayingMovies).</summary>
+    private GameVideo? _movies;
+
+    /// <summary>The movie layer: over the touch controls (140), under the diagnostics (150), as the startup's videos.</summary>
+    private const int MovieLayer = 146;
+
     /// <summary>The guest's front end as last followed, for the status file; null until the UI follows it.</summary>
     private FrontEndSample? _frontEnd;
     private bool _assetsReady, _focused = true;
@@ -271,6 +277,7 @@ public partial class AndroidGameHost : Node3D
                 // Not while a startup video plays: attaching is one long frame (AndroidStartup.HoldsFrontEnd).
                 if (_startup is not { HoldsFrontEnd: true }) AttachFrontEnd();
                 FollowFrontEnd();
+                KeepPlayingMovies();
                 // The guest steps on its own thread: its pub-game manager is read once a frame.
                 Engine_TitleGame.Active.Step();
                 if (_world == null && HostBridge.IsInGame)
@@ -418,6 +425,29 @@ public partial class AndroidGameHost : Node3D
         Engine_TitleGame.Active.AddSessionNodes(this, held => guest.Held = held);
         // In the same long frame, over the startup screen: the main menu too, not over the title later.
         (_uiNode as IAndroidMenuPrebuild)?.PrebuildMenuNow();
+    }
+
+    /// <summary>
+    /// Plays the guest's movies after the startup, as the desktop's GameWindow does: its cutscenes
+    /// (a tap or A skips one) and the movies its menus show in an element. Until the startup is over its
+    /// own player has them (AndroidStartup); before this, every later movie was retired unseen after the
+    /// session's dwell (<c>skip_movies</c>), and a menu's had no player at all.
+    /// </summary>
+    private void KeepPlayingMovies()
+    {
+        if (_guest == null) return;
+        if (_movies == null)
+        {
+            if (!_frontEndAttached || _startup is { Done: false }) return;
+            _movies = new GameVideo { Name = "GameVideo" };
+            AddChild(_movies);
+            _movies.GetNode<CanvasLayer>("VideoLayer").Layer = MovieLayer;
+            _movies.FollowFromNow();
+            if (_ui != null) _ui.Video = _movies;
+            _guest.HostPlaysMovies = true;
+        }
+        // The session retires a movie only while this player is not showing it: one it could not decode.
+        _guest.HostShowsMovie = _movies.IsPlaying;
     }
 
     /// <summary>Mirrors real guest UI state; navigation and Load Game come only from the player's input.</summary>

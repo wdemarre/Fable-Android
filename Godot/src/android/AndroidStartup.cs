@@ -76,6 +76,9 @@ public partial class AndroidStartup : Node
     private AndroidNativeSession? _guest;
     private GameVideo _video = null!;
     private bool _done;
+
+    /// <summary>Whether the startup is over: its player no longer takes the guest's movies (AndroidGameHost's does).</summary>
+    public bool Done => _done;
     private int _guestBus = -1;
     private bool _guestMuted;
 

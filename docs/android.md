@@ -192,6 +192,9 @@ or `AndroidPhoneCompiler.RecipeRevision` compiles every unit once.
   button it presses, an Options pill, and a D-pad in menus. They press the same pad as a
   controller (`GameInput.Touch`). The back gesture pauses or backs out; leaving the app
   holds the game.
+- **Movies.** After the startup videos, the host keeps a player for the guest's movies, as the
+  desktop does: the cutscenes, which a tap or A skips, and the movies the menus show in an element
+  (`AndroidGameHost.KeepPlayingMovies`). A movie it cannot decode is retired after ten seconds.
 - **Mods.** The launcher's Modding tab is the desktop's Modding panel; the APK bundles
   `mods-src/` switched off. **Install from file…** opens Android's document picker, and the
   chosen `.f2mod` is checked and installed as on a PC, named after the file (or after the
