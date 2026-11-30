@@ -1,0 +1,47 @@
+diff --git a/drivers/vulkan/rendering_context_driver_vulkan.cpp b/drivers/vulkan/rendering_context_driver_vulkan.cpp
+index fdb6b4a..db9de05 100644
+--- a/drivers/vulkan/rendering_context_driver_vulkan.cpp
++++ b/drivers/vulkan/rendering_context_driver_vulkan.cpp
+@@ -44,6 +44,13 @@
+ 
+ #include <vk_enum_string_helper.h>
+ 
++#ifdef ANDROID_ENABLED
++#include "core/os/os.h"
++#include "core/string/print_string.h"
++
++#include <dlfcn.h>
++#endif
++
+ #if defined(VK_TRACK_DRIVER_MEMORY)
+ /*************************************************/
+ // Driver memory tracking
+@@ -903,9 +910,28 @@ Error RenderingContextDriverVulkan::initialize() {
+ 	Error err;
+ 
+ #ifdef USE_VOLK
++#ifdef ANDROID_ENABLED
++	// A Vulkan driver the player installed: the app's librefii_gpu_driver.so loads it through
++	// libadrenotools and answers with its vkGetInstanceProcAddr, or with null for the phone's own.
++	bool custom_driver = false;
++	if (void *refii_gpu_driver = dlopen("librefii_gpu_driver.so", RTLD_NOW | RTLD_LOCAL)) {
++		using OpenDriver = void *(*)(const char *);
++		OpenDriver open_driver = reinterpret_cast<OpenDriver>(dlsym(refii_gpu_driver, "refii_gpu_driver_open"));
++		void *get_instance_proc_addr = open_driver ? open_driver(OS::get_singleton()->get_user_data_dir().utf8().get_data()) : nullptr;
++		if (get_instance_proc_addr) {
++			volkInitializeCustom(reinterpret_cast<PFN_vkGetInstanceProcAddr>(get_instance_proc_addr));
++			custom_driver = true;
++			print_line("Vulkan: using the custom driver chosen in the launcher.");
++		}
++	}
++	if (!custom_driver && volkInitialize() != VK_SUCCESS) {
++		return FAILED;
++	}
++#else
+ 	if (volkInitialize() != VK_SUCCESS) {
+ 		return FAILED;
+ 	}
++#endif
+ #endif
+ 
+ 	err = _initialize_vulkan_version();

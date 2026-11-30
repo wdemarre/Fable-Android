@@ -102,6 +102,8 @@ public partial class AndroidGameHost : Node3D
     {
         AndroidNativeLog.StartPump();
         AndroidLastExit.RecordOnce();
+        // A start with a custom GPU driver counts as good once the game has drawn for a few seconds.
+        GetTree().CreateTimer(AndroidGpuDriver.ConfirmSeconds).Timeout += AndroidGpuDriver.ConfirmStarted;
         GD.Print($"[thread-pool] idle spin {AndroidPoolSpin.Outcome}");
         KeepInMemoryWhileAway();
         ProcessPriority = -100;

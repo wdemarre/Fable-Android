@@ -281,6 +281,7 @@ public partial class AndroidPhoneLauncher : Control
         _exportBoth = Button(box, "Export logs and saves to Download (for bug reports)", () => Export(AndroidLogBundle.Contents.LogsAndSaves));
         _exportSaves = Button(box, "Export saves to Download (a backup)", () => Export(AndroidLogBundle.Contents.Saves));
         _importSave = Button(box, "Import save from an export", ImportSave);
+        AddGpuDriverControls(box);
         if (Hosted) { _play.Hide(); _playCompiled.Hide(); CustomMinimumSize = new Vector2(0, 320); }
         try
         {

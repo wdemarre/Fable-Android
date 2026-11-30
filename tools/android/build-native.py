@@ -142,8 +142,12 @@ def stage_closure(build: Path, destination: Path, ndk_bin: Path) -> list[dict]:
     by_name[libcxx.name] = libcxx
     # Lua is a payload dependency even when the host bridge has no direct
     # DT_NEEDED edge to it. Bink/XMA are loaded through managed P/Invoke.
+    # The GPU driver loader is dlopened by Godot's Vulkan context, and libadrenotools opens its hooks
+    # by name from the native library folder (cmake/refii_android.cmake): no DT_NEEDED edge reaches them.
     pending = ["librefii_hostbridge.so", "librefiii_hostbridge.so", "librefii_lua.so",
-               "librefiii_vfs.so", "librefii_binkdecode.so", "librefii_xmadecode.so"]
+               "librefiii_vfs.so", "librefii_binkdecode.so", "librefii_xmadecode.so",
+               "librefii_gpu_driver.so", "libhook_impl.so", "libmain_hook.so",
+               "libfile_redirect_hook.so", "libgsl_alloc_hook.so"]
     staged = {}
     destination.mkdir(parents=True, exist_ok=True)
     while pending:
@@ -259,7 +263,7 @@ def main() -> int:
         # which the APK ships, and its hooks, built here only so a hook that does not compile for
         # ARM64 fails now rather than on the phone.
         targets = ["refii_hostbridge", "refiii_hostbridge", "refiii_vfs", "refiii_hooks", "refii_lua",
-                   "refii_binkdecode", "refii_xmadecode"]
+                   "refii_binkdecode", "refii_xmadecode", "refii_gpu_driver"]
         if args.selftests:
             targets += ["refii_android_platform_selftest", "refii_android_fiber_selftest",
                         "refii_android_sdl_probe"]

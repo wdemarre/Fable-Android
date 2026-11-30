@@ -36,7 +36,7 @@ co-op work, with the gaps listed at the end.
   The Android [graphics presets](#android-graphics-preset) turn them on, and a desktop
   neither shows nor writes the presets.
 - **Godot.** The desktop keeps the official 4.7.1 editor and binaries. The Android
-  templates carry seventeen engine patches (`tools/android/godot-patches/README.md`); the four
+  templates carry eighteen engine patches (`tools/android/godot-patches/README.md`); the four
   C# binding races they fix (0004, 0005, 0007, 0008) are not Android-specific, only rarer on
   desktop.
 
@@ -407,6 +407,27 @@ the modding guide's [Lights](../Godot/docs/modding/effects.md#lights).
 A desktop does neither. The settings that turn them back are `android_sun_shadow_skip_facing_away`
 (**Skip shadow on unlit sides**) and `android_lamp_skip_out_of_range` (**Lamps stop at their range**): set either
 to `false` in `refii.toml`, and the graphics preset then reads as Custom.
+
+## GPU driver
+
+On a phone with an Adreno GPU, the Installation tab's **GPU driver** section loads a Vulkan driver the
+player installs in place of the phone's own, such as a Turnip (Mesa) build packaged for AdrenoTools: a
+zip holding the driver library and a `meta.json` whose `libraryName` names it. It is off until a driver
+is installed, and experimental: a driver can draw wrongly, run slower or not start.
+
+- **Install a GPU driver** picks the zip in Android's document picker, checks it and keeps it in the
+  app's `files/gpu-driver/current/`; it replaces any earlier one and is chosen for the next start.
+  **Use the installed GPU driver** and **Use the phone's own GPU driver** switch between the two. The
+  section says which driver is drawing now (`RenderingServer.GetVideoAdapterName()`: Turnip names
+  itself "Turnip Adreno") and which the next start uses.
+- **Next start only.** Godot opens Vulkan before any game code runs. Engine patch 0018 asks the app's
+  `librefii_gpu_driver.so` (`src/gpu_driver/gpu_driver_android.cpp`) first; it opens the driver with
+  [libadrenotools](https://github.com/bylaws/libadrenotools) (`src/thirdparty/libadrenotools`, BSD-2-Clause),
+  whose hook libraries ship beside it, and answers null for the phone's own.
+- **A start that fails goes back.** `files/gpu-driver/launching` is written before the driver opens and
+  removed after the game has drawn for five seconds (`AndroidGpuDriver.ConfirmStarted`). A start that
+  finds it still there (the last one crashed or was closed before then) uses the phone's driver and says
+  so in the section; **Use the installed GPU driver** tries it again.
 
 ## A game module compiled on a PC
 

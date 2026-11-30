@@ -174,3 +174,26 @@ if(REFII_ANDROID_PHONE_TOOLS)
     set_target_properties(refii_phone_bridge PROPERTIES OUTPUT_NAME refii_phone_bridge
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/phone-tools")
 endif()
+
+# A Vulkan driver the player installs (docs/android.md, "GPU driver"): librefii_gpu_driver.so loads
+# it through libadrenotools when Godot opens Vulkan (godot-patches/0018). libadrenotools' hooks are
+# loaded by name from the app's native library folder, so they ship beside it; build-native.py
+# stages all five.
+set(REFII_ADRENOTOOLS_DIR "${CMAKE_SOURCE_DIR}/src/thirdparty/libadrenotools")
+if(EXISTS "${REFII_ADRENOTOOLS_DIR}/lib/linkernsbypass/CMakeLists.txt")
+    # libadrenotools itself links into librefii_gpu_driver.so; only its hooks are shared objects.
+    set(_refii_shared_libs "${BUILD_SHARED_LIBS}")
+    set(BUILD_SHARED_LIBS OFF)
+    add_subdirectory("${REFII_ADRENOTOOLS_DIR}" "${CMAKE_BINARY_DIR}/libadrenotools" EXCLUDE_FROM_ALL)
+    set(BUILD_SHARED_LIBS "${_refii_shared_libs}")
+    set(_refii_adrenotools_hooks hook_impl main_hook file_redirect_hook gsl_alloc_hook)
+    set_target_properties(${_refii_adrenotools_hooks} PROPERTIES SKIP_BUILD_RPATH ON)
+    add_library(refii_gpu_driver SHARED "${CMAKE_SOURCE_DIR}/src/gpu_driver/gpu_driver_android.cpp")
+    target_link_libraries(refii_gpu_driver PRIVATE adrenotools log dl)
+    target_link_options(refii_gpu_driver PRIVATE -Wl,--no-undefined)
+    set_target_properties(refii_gpu_driver PROPERTIES OUTPUT_NAME refii_gpu_driver SKIP_BUILD_RPATH ON
+        CXX_VISIBILITY_PRESET hidden)
+    add_dependencies(refii_gpu_driver ${_refii_adrenotools_hooks})
+else()
+    message(FATAL_ERROR "src/thirdparty/libadrenotools is missing; run git submodule update --init --recursive")
+endif()
