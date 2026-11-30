@@ -130,6 +130,9 @@ class ElfAndExportTests(unittest.TestCase):
         self.assertEqual(export_errors(harmless), [])
         self.assertEqual(len(export_errors(harmless + "\nERROR: Can't write APK")), 1)
         self.assertEqual(len(export_errors("ERROR: EditorSettings failed\nBuild FAILED\nfile.cs: error CS1234: bad")), 3)
+        leak = "ERROR: 2 RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit."
+        self.assertEqual(export_errors(harmless + "\n" + leak), [])
+        self.assertEqual(len(export_errors(leak + "\nERROR: Can't write APK")), 1)
 
     def test_staged_preset_only_android_options_change(self):
         source = '[preset.0]\nname="Windows"\n[preset.0.options]\npackage/unique_name="desktop"\n[preset.4]\nname="Android ARM64"\n[preset.4.options]\npackage/unique_name="org.refii.android"\ngradle_build/min_sdk="33"\ngradle_build/target_sdk="36"\n'

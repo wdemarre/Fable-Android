@@ -171,7 +171,13 @@ def dynamic_symbols(readelf: Path, path: Path) -> tuple[set[str], list[tuple[str
 EXPORT_TEARDOWN_WHITELIST = 'ERROR: EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit".'
 
 
+# Godot's leak report as the headless editor quits, after the export is written: a teardown race
+# that comes and goes between runs of the same tree, not a failed export.
+EXPORT_TEARDOWN_LEAK = re.compile(r"ERROR: \d+ RID allocations of type '[^']+' were leaked at exit\.")
+
+
 def export_errors(text: str) -> list[str]:
     """Godot can exit successfully after a failed managed publish/export."""
     return [line for line in text.splitlines() if line.strip() != EXPORT_TEARDOWN_WHITELIST and
+            not EXPORT_TEARDOWN_LEAK.fullmatch(line.strip()) and
             re.search(r"Build FAILED|\berror (?:CS|MSB|NETSDK)\d+|^ERROR:", line, re.I)]
