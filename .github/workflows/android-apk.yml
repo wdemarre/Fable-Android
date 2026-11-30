@@ -225,6 +225,10 @@ jobs:
     env:
       CCACHE_MAXSIZE: 3G
       CCACHE_COMPILERCHECK: content
+    # pipefail: the build steps tee their output into a log for the failure report.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 20
@@ -235,6 +239,7 @@ jobs:
         # Keeps the image's Android SDK; removes the other NDKs and toolchains this build never uses.
         run: |
           echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/out/steps"
           sudo rm -rf /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -not -name "$NDK_VERSION" -exec sudo rm -rf {} +
           df -h /
@@ -341,8 +346,8 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
-          cmake --preset linux-amd64-debug-netplay
-          cmake --build --preset linux-amd64-debug-netplay --target rexglue
+          { cmake --preset linux-amd64-debug-netplay &&
+            cmake --build --preset linux-amd64-debug-netplay --target rexglue; } 2>&1 | tee "$RUNNER_TEMP/out/steps/generator.log"
           generator=$(find out/build -type f -name 'rexglue*' -perm -u+x -size +1M | grep -E '/rexglued?$' | head -1)
           test -n "$generator"
           echo "HOST_CODEGEN=$PWD/$generator" >> "$GITHUB_ENV"
@@ -354,12 +359,14 @@ jobs:
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
           python3 -B tools/android/build-native.py --ndk "$NDK" --output "$RUNNER_TEMP/out/native" \
-            --host-codegen "$HOST_CODEGEN" --game-version Fable2TU1 --jobs "$(nproc)" --rexnet
+            --host-codegen "$HOST_CODEGEN" --game-version Fable2TU1 --jobs "$(nproc)" --rexnet \
+            2>&1 | tee "$RUNNER_TEMP/out/steps/native.log"
 
       - name: Phone compiler tools
         run: |
           python3 -B tools/android/build-phone-tools.py --ndk "$NDK" --native "$RUNNER_TEMP/out/native" \
-            --tools-from "$RUNNER_TEMP/phone-llvm" --out "$RUNNER_TEMP/out/phone-tools" --jobs "$(nproc)"
+            --tools-from "$RUNNER_TEMP/phone-llvm" --out "$RUNNER_TEMP/out/phone-tools" --jobs "$(nproc)" \
+            2>&1 | tee "$RUNNER_TEMP/out/steps/phone-tools.log"
 
       - name: Build config and signing key
         env:
@@ -395,7 +402,8 @@ jobs:
           REFII_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           python3 -B tools/android/build-apk.py --config "$RUNNER_TEMP/build-apk.toml" \
-            --output "$RUNNER_TEMP/out/apk-build" --native "$RUNNER_TEMP/out/native"
+            --output "$RUNNER_TEMP/out/apk-build" --native "$RUNNER_TEMP/out/native" \
+            2>&1 | tee "$RUNNER_TEMP/out/steps/build-apk.log"
 
       - name: Save compiler cache
         if: always()
@@ -420,6 +428,19 @@ jobs:
           path: ${{ runner.temp }}/out/apk-build/apk/native-symbols
           retention-days: 14
           if-no-files-found: ignore
+
+      # The ends of the logs written last, as error annotations: readable through the checks API
+      # and on the run's summary page without downloading the log artifact.
+      - name: Report the failure
+        if: failure()
+        run: |
+          find "$RUNNER_TEMP/out" -name '*.log' -size +0 -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -4 | cut -d' ' -f2- |
+          while read -r log; do
+            python3 -c 'import sys
+          text = open(sys.argv[1], errors="replace").read()[-3500:]
+          name = sys.argv[1].split("/out/", 1)[-1]
+          print("::error title=" + name + "::" + text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))' "$log"
+          done
 
       - name: Upload logs
         if: failure()
