@@ -231,11 +231,13 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         timeout-minutes: 20
         with:
           submodules: recursive
 
       - name: Free disk space
+        id: free-disk-space
         # Keeps the image's Android SDK; removes the other NDKs and toolchains this build never uses.
         run: |
           echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
@@ -245,6 +247,7 @@ jobs:
           df -h /
 
       - name: Install Clang 20 and build dependencies
+        id: install-clang-20-and-build-dependencies
         run: |
           wget -qO llvm.sh https://apt.llvm.org/llvm.sh
           sudo bash llvm.sh 20
@@ -257,12 +260,14 @@ jobs:
           clang-20 --version
 
       - name: Android SDK packages
+        id: android-sdk-packages
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platforms;android-36" "build-tools;36.1.0" "ndk;${NDK_VERSION}" > /dev/null
           echo "NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v5
+        id: setup-java
         with:
           distribution: temurin
           java-version: '17'
@@ -270,6 +275,7 @@ jobs:
       # The desktop targets net8.0 and Android net9.0; the 10 SDK compiles the tree's C#
       # (LangVersion latest), as in the desktop workflows.
       - uses: actions/setup-dotnet@v4
+        id: setup-dotnet
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
         with:
@@ -279,22 +285,26 @@ jobs:
             10.0.x
 
       - name: .NET android workload
+        id: net-android-workload
         continue-on-error: true
         run: |
           dotnet --list-sdks
           dotnet workload install android
 
       - uses: dtolnay/rust-toolchain@stable
+        id: rust-toolchain
         with:
           targets: aarch64-linux-android
 
       - name: Cache fetched tools
+        id: cache-fetched-tools
         uses: actions/cache@v4
         with:
           path: tools/cache
           key: tools-linux-x86_64-${{ hashFiles('cmake/refii_fetch_godot.cmake', 'cmake/refii_fetch_zig.cmake') }}
 
       - name: Cache Cargo registry
+        id: cache-cargo-registry
         uses: actions/cache@v4
         with:
           path: |
@@ -304,6 +314,7 @@ jobs:
           restore-keys: cargo-android-
 
       - name: Cache Gradle and NuGet
+        id: cache-gradle-and-nuget
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/export-cache
@@ -311,6 +322,7 @@ jobs:
           restore-keys: android-export-cache-
 
       - name: Restore compiler cache
+        id: restore-compiler-cache
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/ccache
@@ -318,6 +330,7 @@ jobs:
           restore-keys: android-apk-ccache-
 
       - name: Godot 4.7.1 .NET editor
+        id: godot-4-7-1-net-editor
         run: |
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o godot.zip \
@@ -331,17 +344,20 @@ jobs:
           echo "GODOT_EDITOR=$editor" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v4
+        id: download-artifact
         with:
           name: godot-templates
           path: ${{ runner.temp }}/templates
 
       - uses: actions/download-artifact@v4
+        id: download-artifact-2
         with:
           name: phone-llvm
           path: ${{ runner.temp }}/phone-llvm/native
 
       # build-native.py needs the desktop generator built from this checkout's SDK.
       - name: Desktop ReXGlue generator
+        id: desktop-rexglue-generator
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -354,6 +370,7 @@ jobs:
           echo "generator: $generator"
 
       - name: ARM64 runtime
+        id: arm64-runtime
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -363,12 +380,14 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/out/steps/native.log"
 
       - name: Phone compiler tools
+        id: phone-compiler-tools
         run: |
           python3 -B tools/android/build-phone-tools.py --ndk "$NDK" --native "$RUNNER_TEMP/out/native" \
             --tools-from "$RUNNER_TEMP/phone-llvm" --out "$RUNNER_TEMP/out/phone-tools" --jobs "$(nproc)" \
             2>&1 | tee "$RUNNER_TEMP/out/steps/phone-tools.log"
 
       - name: Build config and signing key
+        id: build-config-and-signing-key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -397,6 +416,7 @@ jobs:
           cat "$RUNNER_TEMP/build-apk.toml"
 
       - name: Build APK
+        id: build-apk
         env:
           REFII_ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           REFII_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -406,6 +426,7 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/out/steps/build-apk.log"
 
       - name: Save compiler cache
+        id: save-compiler-cache
         if: always()
         uses: actions/cache/save@v4
         with:
@@ -413,6 +434,7 @@ jobs:
           key: android-apk-ccache-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/upload-artifact@v4
+        id: upload-artifact
         with:
           name: refii-android-apk
           path: |
@@ -423,6 +445,7 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
+        id: upload-artifact-2
         with:
           name: refii-android-native-symbols
           path: ${{ runner.temp }}/out/apk-build/apk/native-symbols
@@ -432,8 +455,14 @@ jobs:
       # The ends of the logs written last, as error annotations: readable through the checks API
       # and on the run's summary page without downloading the log artifact.
       - name: Report the failure
+        id: report-the-failure
         if: failure()
+        env:
+          STEPS: ${{ toJSON(steps) }}
         run: |
+          python3 -c 'import json, os
+          failed = [name for name, step in json.loads(os.environ["STEPS"]).items() if step.get("outcome") == "failure"]
+          print("::error title=failed steps::" + (", ".join(failed) or "none recorded"))'
           find "$RUNNER_TEMP/out" -name '*.log' -size +0 -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -4 | cut -d' ' -f2- |
           while read -r log; do
             python3 -c 'import sys
@@ -443,6 +472,7 @@ jobs:
           done
 
       - name: Upload logs
+        id: upload-logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
