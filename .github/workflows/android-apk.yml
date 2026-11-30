@@ -252,12 +252,20 @@ jobs:
 
       # The desktop generator changes only with the SDK and the build files. Cached, it spares
       # Clang 20, the desktop dependencies and the desktop build.
+      # The key is git's own hash of what the generator is built from (rexglue-net's tree carries the
+      # SDK submodule's commit): hashFiles cannot walk rexglue-net.
+      - name: Desktop generator key
+        id: generator-key
+        run: |
+          key=$(git rev-parse HEAD:rexglue-net HEAD:cmake HEAD:CMakeLists.txt HEAD:CMakePresets.json HEAD:generated | sha256sum | cut -c1-40)
+          echo "key=rexglued-$key" >> "$GITHUB_OUTPUT"
+
       - name: Restore the desktop generator
         id: generator-cache
         uses: actions/cache@v4
         with:
           path: out/build/linux-amd64-debug-netplay/rexglue-sdk-shadow/out/linux-amd64
-          key: rexglued-${{ hashFiles('rexglue-net/**', 'cmake/**', 'CMakeLists.txt', 'CMakePresets.json', 'generated/**') }}
+          key: ${{ steps.generator-key.outputs.key }}
 
       - name: Install build tools
         id: install-build-tools
