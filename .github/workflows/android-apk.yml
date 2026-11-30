@@ -262,7 +262,8 @@ jobs:
       - name: Android SDK packages
         id: android-sdk-packages
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+          # yes ends on SIGPIPE when sdkmanager exits, which pipefail would count as a failure.
+          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
             "platforms;android-36" "build-tools;36.1.0" "ndk;${NDK_VERSION}" > /dev/null
           echo "NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
