@@ -29,10 +29,8 @@ namespace fs = std::filesystem;
 
 constexpr const char *kTag = "refii-gpu-driver";
 
-template <typename... Args>
-void Log(int priority, const char *format, Args... args) {
-    __android_log_print(priority, kTag, format, args...);
-}
+// A macro, so the format stays a literal at every call (-Werror=format-security).
+#define REFII_GPU_DRIVER_LOG(priority, ...) __android_log_print(priority, kTag, __VA_ARGS__)
 
 std::string ReadLine(const fs::path &path) {
     std::ifstream stream(path);
@@ -81,7 +79,7 @@ void SetAside(const fs::path &root, const std::string &name, const char *reason)
     fs::remove(root / "active", error);
     fs::remove(root / "launching", error);
     WriteLine(root / "failed", name);
-    Log(ANDROID_LOG_WARN, "%s: %s; using the phone's driver", name.c_str(), reason);
+    REFII_GPU_DRIVER_LOG(ANDROID_LOG_WARN, "%s: %s; using the phone's driver", name.c_str(), reason);
 }
 
 }  // namespace
@@ -107,11 +105,11 @@ extern "C" __attribute__((visibility("default"))) void *refii_gpu_driver_open(co
     }
     const std::string hooks = NativeLibraryDirectory();
     if (hooks.empty()) {
-        Log(ANDROID_LOG_WARN, "native libraries are not extracted; using the phone's driver");
+        REFII_GPU_DRIVER_LOG(ANDROID_LOG_WARN, "native libraries are not extracted; using the phone's driver");
         return nullptr;
     }
     if (!WriteLine(root / "launching", name)) {
-        Log(ANDROID_LOG_WARN, "cannot write %s/launching; using the phone's driver", root.c_str());
+        REFII_GPU_DRIVER_LOG(ANDROID_LOG_WARN, "cannot write %s/launching; using the phone's driver", root.c_str());
         return nullptr;
     }
     const std::string driver_dir = (root / "current").string() + "/";
@@ -126,6 +124,6 @@ extern "C" __attribute__((visibility("default"))) void *refii_gpu_driver_open(co
         SetAside(root, name, "it has no vkGetInstanceProcAddr");
         return nullptr;
     }
-    Log(ANDROID_LOG_INFO, "loaded the custom Vulkan driver %s%s", driver_dir.c_str(), name.c_str());
+    REFII_GPU_DRIVER_LOG(ANDROID_LOG_INFO, "loaded the custom Vulkan driver %s%s", driver_dir.c_str(), name.c_str());
     return get_instance_proc_addr;
 }
