@@ -222,6 +222,10 @@ jobs:
     needs: [templates, llvm]
     runs-on: ubuntu-24.04
     timeout-minutes: 355
+    # actions: read lets the last step list this job's step times.
+    permissions:
+      contents: read
+      actions: read
     env:
       CCACHE_MAXSIZE: 3G
       CCACHE_COMPILERCHECK: content
@@ -246,15 +250,30 @@ jobs:
           find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -not -name "$NDK_VERSION" -exec sudo rm -rf {} +
           df -h /
 
-      - name: Install Clang 20 and build dependencies
+      # The desktop generator changes only with the SDK and the build files. Cached, it spares
+      # Clang 20, the desktop dependencies and the desktop build.
+      - name: Restore the desktop generator
+        id: generator-cache
+        uses: actions/cache@v4
+        with:
+          path: out/build/linux-amd64-debug-netplay/rexglue-sdk-shadow/out/linux-amd64
+          key: rexglued-${{ hashFiles('rexglue-net/**', 'cmake/**', 'CMakeLists.txt', 'CMakePresets.json', 'generated/**') }}
+
+      - name: Install build tools
+        id: install-build-tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build ccache unzip
+
+      - name: Install Clang 20 and desktop dependencies
         id: install-clang-20-and-build-dependencies
+        if: steps.generator-cache.outputs.cache-hit != 'true'
         run: |
           wget -qO llvm.sh https://apt.llvm.org/llvm.sh
           sudo bash llvm.sh 20
           rm llvm.sh
-          sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config python3 ccache unzip \
+            pkg-config python3 \
             libx11-dev libx11-xcb-dev libxcb1-dev libwayland-dev libvulkan-dev \
             libxcursor1 libxinerama1 libxrandr2 libxi6 libxkbcommon0 libfontconfig1 libgl1
           clang-20 --version
@@ -299,6 +318,7 @@ jobs:
 
       - name: Cache fetched tools
         id: cache-fetched-tools
+        if: steps.generator-cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: tools/cache
@@ -363,12 +383,15 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
-          { cmake --preset linux-amd64-debug-netplay &&
-            cmake --build --preset linux-amd64-debug-netplay --target rexglue; } 2>&1 | tee "$RUNNER_TEMP/out/steps/generator.log"
-          generator=$(find out/build -type f -name 'rexglue*' -perm -u+x -size +1M | grep -E '/rexglued?$' | head -1)
-          test -n "$generator"
-          echo "HOST_CODEGEN=$PWD/$generator" >> "$GITHUB_ENV"
-          echo "generator: $generator"
+          cached="out/build/linux-amd64-debug-netplay/rexglue-sdk-shadow/out/linux-amd64/rexglued"
+          if [ "${{ steps.generator-cache.outputs.cache-hit }}" = true ] && [ -x "$cached" ] && ! ldd "$cached" | grep -q 'not found'; then
+            echo "generator: $cached (cached)"
+          else
+            { cmake --preset linux-amd64-debug-netplay &&
+              cmake --build --preset linux-amd64-debug-netplay --target rexglue; } 2>&1 | tee "$RUNNER_TEMP/out/steps/generator.log"
+          fi
+          test -x "$cached"
+          echo "HOST_CODEGEN=$PWD/$cached" >> "$GITHUB_ENV"
 
       - name: ARM64 runtime
         id: arm64-runtime
@@ -482,3 +505,16 @@ jobs:
             ${{ runner.temp }}/out/**/*.log
             ${{ runner.temp }}/out/**/*.json
           retention-days: 7
+
+      # How long each step took, as a notice on the run: readable through the checks API.
+      - name: Step times
+        id: step-times
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "APK") | .steps[] | select(.completed_at != null)
+                  | "\(((.completed_at | fromdate) - (.started_at | fromdate)))s \(.name)"' > "$RUNNER_TEMP/step-times.txt"
+          echo "::notice title=step times::$(sed ':a;N;$!ba;s/\n/%0A/g' "$RUNNER_TEMP/step-times.txt")"
